@@ -91,11 +91,12 @@ export default function patch(w: any){
 				this.$app.render({ id });
 			});
 		},
-		// tear down the embedded app with the widget so it can't outlive its host;
-		// nulling its _container also stops any in-flight render from touching a dead app
+		// destroy the inner app when the widget is destroyed
+		// app first: its views destroy their own UI before the widget removes the body
+		// or the same UI would be destroyed twice
 		destructor(){
-			(w.ui as any).proxy.prototype.destructor.call(this);
 			if (this.$app) this.$app.destructor();
+			(w.ui as any).proxy.prototype.destructor.call(this);
 		}
 	}, (w.ui as any).proxy, w.EventSystem);
 }

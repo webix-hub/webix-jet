@@ -331,9 +331,17 @@ export class JetAppBase extends JetBase implements IJetView {
 		url?: IRoute | string,
 		config?:any): Promise<IBaseView> {
 
-		this._container = (typeof root === "string") ?
+		const box = (typeof root === "string") ?
 			this.webix.toNode(root):
 			(root || document.body);
+
+		// reject a bad container id before any setup runs, 
+		// so it can't throw on a fresh page 
+		// or leak the rejection onto this.ready
+		if (!box){
+			return Promise.reject(new Error("Webix Jet: container not found: " + root));
+		}
+		this._container = box;
 
 		const firstInit = !this.$router;
 		let path:string = null;

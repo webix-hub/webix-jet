@@ -5,9 +5,7 @@ describe("Destroy mid-render", () => {
         try { app.destructor(); } catch(e){}
     });
 
-    // Repro of the reported bug: a jetapp widget (e.g. Webix Query) whose
-    // initial fire-and-forget render (patch.ts $app.render({id})) is still in flight
-    // when the widget is destroyed -> _render_final lands on the destroyed body cell.
+    // the reported bug: a jetapp widget destroyed while its initial render is still running
     it("silently no-ops when a jetapp widget is destroyed mid-render (widget.destructor())", async () => {
         let release;
         const gate = new Promise(r => { release = r; });
@@ -26,20 +24,18 @@ describe("Destroy mid-render", () => {
         const onRej = e => { unhandled.push(e.reason); e.preventDefault(); };
         window.addEventListener("unhandledrejection", onRej);
 
-        const ui = webix.ui({ view:"jet_miniapp", container:"sandbox" }); // $ready -> $app.render({id}), fire-and-forget
-        ui.destructor();   // destroy the widget while its initial render is in flight
-        release();         // config resolves -> _render_final on the destroyed slot
+        const ui = webix.ui({ view:"jet_miniapp", container:"sandbox" }); // fire-and-forget initial render
+        ui.destructor();   // destroy the widget mid-render
+        release();         // let the render finish, now on a destroyed slot
 
         await new Promise(r => setTimeout(r, 50));
         window.removeEventListener("unhandledrejection", onRej);
 
-        // pre-fix: "Uncaught (in promise) null" leaks from the fire-and-forget $app.render
+        // pre-fix: leaked "Uncaught (in promise) null"
         expect(unhandled.length).to.equal(0);
     });
 
-    // a blocked navigation that rejects while an earlier async render is
-    // still parked must not leak - its handler has to be attached to `ready` directly, not
-    // to the queued `this.ready.then(...)` chain (which only runs after the parked one settles).
+    // a blocked navigation that rejects while an earlier render is still parked must not leak
     it("does not leak a benign rejection when a blocked navigation overlaps a parked render", async () => {
         let release;
         const gate = new Promise(r => { release = r; });
@@ -56,21 +52,18 @@ describe("Destroy mid-render", () => {
         window.addEventListener("unhandledrejection", onRej);
 
         app.render("sandbox");   // ready #1 parked on the gate
-        app.show("/secret");     // ready #2 blocked -> rejects this turn, intentionally uncaught
+        app.show("/secret");     // ready #2 blocked -> rejects now, uncaught
 
-        // keep ready #1 parked across a task boundary: with the old code ready #2's handler
-        // is queued behind it, so ready #2 is unhandled at the microtask checkpoint here
+        // ready #1 stays parked here; pre-fix ready #2's handler is queued behind it, so it leaks
         await new Promise(r => setTimeout(r, 50));
         window.removeEventListener("unhandledrejection", onRej);
 
-        // pre-fix: ready #2 has no handler yet (queued behind the parked ready #1) -> unhandled
         expect(unhandled.length).to.equal(0);
 
-        release();   // let the parked render settle before teardown
+        release();   // let the parked render settle
     });
 
-    // destroying a jetapp widget must tear down its app (shared destructor),
-    // so the render continuation does not run router.set()/app:route on a dead app.
+    // destroying a jetapp widget tears down its app, so no router.set()/app:route on a dead app
     it("does not touch the router after a jetapp widget is destroyed mid-render", async () => {
         let release;
         const gate = new Promise(r => { release = r; });
@@ -93,27 +86,33 @@ describe("Destroy mid-render", () => {
         ui.$app.attachEvent("app:route", () => { if (destroyed) routeAfterDestroy++; });
 
         destroyed = true;
-        ui.destructor();   // shared destructor -> $app.destructor() -> app._container nulled
-        release();         // config resolves -> render continuation runs on a dead app
+        ui.destructor();   // shared destructor destroys the app
+        release();         // render continuation would run on the dead app
 
         await new Promise(r => setTimeout(r, 50));
 
-        // pre-fix (no shared destructor): app still alive -> continuation fires app:route
+        // pre-fix: app still alive, so app:route fires
         expect(routeAfterDestroy).to.equal(0);
     });
 
-    // an unknown string container id must surface as an explicit rejection,
-    // not silently resolve to nothing.
+    // an unknown container id must reject explicitly, before the ready chain is built,
+    // so the rejection never mirrors onto this.ready and leaks
     it("rejects with an explicit error when render() gets an unknown container id", async () => {
         app = new jet.JetApp({ router: jet.EmptyRouter, start:"/x", views:{ x:{ template:"x" } } });
 
         const pending = app.render("no-such-container-id");
-        app.ready.catch(() => {});   // the error mirrors onto the public ready chain; keep the harness quiet
+
+        // with the fix this.ready stays resolved; without it render() reassigns it to the
+        // rejecting chain. the handler also keeps that case from leaking.
+        let readyRejected = false;
+        app.ready.then(null, () => { readyRejected = true; });
 
         let err = null;
         await pending.catch(e => { err = e; });
+        await new Promise(r => setTimeout(r, 20));
 
         expect(err instanceof Error).to.equal(true);
+        expect(readyRejected).to.equal(false);
     });
 
 });
