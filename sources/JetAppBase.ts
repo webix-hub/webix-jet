@@ -65,6 +65,9 @@ export class JetAppBase extends JetBase implements IJetView {
 		this.getSubView().destructor();
 		super.destructor();
 	}
+	isDestroyed(){
+		return !!this._destroyed;
+	}
 	// copy object and collect extra handlers
 	copyConfig(obj: any, target: any, config: IViewConfig) {
 		// raw ui config

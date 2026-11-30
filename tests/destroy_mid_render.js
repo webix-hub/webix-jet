@@ -115,4 +115,64 @@ describe("Destroy mid-render", () => {
         expect(readyRejected).to.equal(false);
     });
 
+    // an app destroyed before its first render resolves must not mount stray UI
+    it("does not stray-mount when the app is destroyed before its first render resolves", async () => {
+        let release;
+        const gate = new Promise(r => { release = r; });
+        let mounted = false;
+
+        class Slow extends jet.JetView {
+            config(){ return gate.then(() => ({ template:"q" })); }
+            init(){ mounted = true; }   // only runs if _render_final mounts
+        }
+        app = new jet.JetApp({ router: jet.EmptyRouter, start:"/Slow", views:{ Slow } });
+
+        app.render("sandbox").catch(() => {});   // parked on the gate
+        app.destructor();                        // destroy before config resolves
+        release();                               // resume -> _render_final on the dead app
+
+        await new Promise(r => setTimeout(r, 30));
+
+        // pre-fix: app/_container still truthy on the orphaned view -> it mounts
+        expect(mounted).to.equal(false);
+    });
+
+    // JetView.destructor must null app even for a view that never mounted (no _root),
+    // so a resumed in-flight render is caught by the _render_final guard
+    it("destructor clears app on a view that never mounted", () => {
+        app = new jet.JetApp({ router: jet.EmptyRouter, start:"/x", views:{ x:{ template:"x" } } });
+
+        const v = new jet.JetView(app, {});   // created, never rendered -> no _root
+        v.destructor();
+
+        expect(v.app).to.equal(null);
+    });
+
+    // a this.ui() child whose parent is destroyed before its config resolves must not mount
+    it("does not stray-mount a this.ui() child destroyed with its parent", async () => {
+        let release;
+        const gate = new Promise(r => { release = r; });
+        let childInit = false;
+
+        class Child extends jet.JetView {
+            config(){ return gate.then(() => ({ template:"c" })); }
+            init(){ childInit = true; }   // runs only if the child mounts
+        }
+        class Parent extends jet.JetView {
+            config(){ return { template:"p" }; }
+            init(){ this.ui(Child); }      // child render parked on the gate
+        }
+
+        app = new jet.JetApp({ router: jet.EmptyRouter, start:"/Parent",
+            views:{ Parent, Other:{ template:"other" } } });
+
+        await app.render("sandbox");   // parent mounts, starts the child
+        await app.show("/Other");      // parent destroyed, child with it
+        release();                     // child config resolves on the dead child
+
+        await new Promise(r => setTimeout(r, 30));
+
+        expect(childInit).to.equal(false);
+    });
+
 });

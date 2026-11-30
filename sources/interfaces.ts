@@ -58,6 +58,7 @@ export interface IJetApp extends IJetView{
 	copyConfig(source:any, target:any, config?:IViewConfig);
 	getRouter(): IJetRouter;
 	destructor(): void;
+	isDestroyed(): boolean;
 }
 
 export interface IJetURLChunk{

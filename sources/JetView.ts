@@ -129,14 +129,16 @@ export class JetView extends JetBase{
 	}
 
 	destructor(){
+		if (!this.app) return;   // already destructed (super.destructor nulled app)
 		this.destroy();
 		this._destroyKids();
 
 		// destroy actual UI
 		if (this._root) {
 			this._root.destructor();
-			super.destructor();
 		}
+		// clear app/_container even if the view never mounted, so a late render stops
+		super.destructor();
 	}
 
 	use(plugin, config){
@@ -198,9 +200,8 @@ export class JetView extends JetBase{
 	}
 
 	protected _render_final(config:any, url:IRoute):Promise<any>{
-		// view/app torn down mid-render: resolve as a silent no-op instead of rejecting,
-		// so an in-flight render landing after destruction can't surface an uncaught error
-		if (!this.app || !this._container){
+		// view or app already gone: stop, so a late render does not mount dead UI
+		if (!this.app || this.app.isDestroyed() || !this._container){
 			return Promise.resolve(this.getRoot());
 		}
 
