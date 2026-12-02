@@ -91,9 +91,7 @@ export default function patch(w: any){
 				this.$app.render({ id });
 			});
 		},
-		// destroy the inner app when the widget is destroyed
-		// app first: its views destroy their own UI before the widget removes the body
-		// or the same UI would be destroyed twice
+		// destroy the inner app first: its views destroy their own UI
 		destructor(){
 			if (this.$app) this.$app.destructor();
 			(w.ui as any).proxy.prototype.destructor.call(this);

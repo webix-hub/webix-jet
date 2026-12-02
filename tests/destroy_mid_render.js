@@ -5,7 +5,6 @@ describe("Destroy mid-render", () => {
         try { app.destructor(); } catch(e){}
     });
 
-    // the reported bug: a jetapp widget destroyed while its initial render is still running
     it("silently no-ops when a jetapp widget is destroyed mid-render (widget.destructor())", async () => {
         let release;
         const gate = new Promise(r => { release = r; });
@@ -35,7 +34,6 @@ describe("Destroy mid-render", () => {
         expect(unhandled.length).to.equal(0);
     });
 
-    // a blocked navigation that rejects while an earlier render is still parked must not leak
     it("does not leak a benign rejection when a blocked navigation overlaps a parked render", async () => {
         let release;
         const gate = new Promise(r => { release = r; });
@@ -63,7 +61,6 @@ describe("Destroy mid-render", () => {
         release();   // let the parked render settle
     });
 
-    // destroying a jetapp widget tears down its app, so no router.set()/app:route on a dead app
     it("does not touch the router after a jetapp widget is destroyed mid-render", async () => {
         let release;
         const gate = new Promise(r => { release = r; });
@@ -95,15 +92,11 @@ describe("Destroy mid-render", () => {
         expect(routeAfterDestroy).to.equal(0);
     });
 
-    // an unknown container id must reject explicitly, before the ready chain is built,
-    // so the rejection never mirrors onto this.ready and leaks
     it("rejects with an explicit error when render() gets an unknown container id", async () => {
         app = new jet.JetApp({ router: jet.EmptyRouter, start:"/x", views:{ x:{ template:"x" } } });
 
         const pending = app.render("no-such-container-id");
 
-        // with the fix this.ready stays resolved; without it render() reassigns it to the
-        // rejecting chain. the handler also keeps that case from leaking.
         let readyRejected = false;
         app.ready.then(null, () => { readyRejected = true; });
 
@@ -115,7 +108,6 @@ describe("Destroy mid-render", () => {
         expect(readyRejected).to.equal(false);
     });
 
-    // an app destroyed before its first render resolves must not mount stray UI
     it("does not stray-mount when the app is destroyed before its first render resolves", async () => {
         let release;
         const gate = new Promise(r => { release = r; });
@@ -137,8 +129,6 @@ describe("Destroy mid-render", () => {
         expect(mounted).to.equal(false);
     });
 
-    // JetView.destructor must null app even for a view that never mounted (no _root),
-    // so a resumed in-flight render is caught by the _render_final guard
     it("destructor clears app on a view that never mounted", () => {
         app = new jet.JetApp({ router: jet.EmptyRouter, start:"/x", views:{ x:{ template:"x" } } });
 
@@ -148,7 +138,6 @@ describe("Destroy mid-render", () => {
         expect(v.app).to.equal(null);
     });
 
-    // a this.ui() child whose parent is destroyed before its config resolves must not mount
     it("does not stray-mount a this.ui() child destroyed with its parent", async () => {
         let release;
         const gate = new Promise(r => { release = r; });

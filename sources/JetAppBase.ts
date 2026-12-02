@@ -338,9 +338,7 @@ export class JetAppBase extends JetBase implements IJetView {
 			this.webix.toNode(root):
 			(root || document.body);
 
-		// reject a bad container id before any setup runs, 
-		// so it can't throw on a fresh page 
-		// or leak the rejection onto this.ready
+		// reject a bad container id before any setup runs
 		if (!box){
 			return Promise.reject(new Error("Webix Jet: container not found: " + root));
 		}
@@ -379,8 +377,7 @@ export class JetAppBase extends JetBase implements IJetView {
 			.then(() => this.createFromURL(segment.current()))
 			.then(view => view.render(root, segment))
 			.then(base => {
-				// app may have been destroyed mid-render: skip so a dead app can't
-				// rewrite the hash / push history via router.set()
+				// app may have been destroyed mid-render: skip it
 				if (this._container){
 					this.$router.set(segment.route.path, { silent:true });
 					this.callEvent("app:route", [this.getUrl()]);
@@ -388,13 +385,9 @@ export class JetAppBase extends JetBase implements IJetView {
 				return base;
 			});
 
-		// attach the benign-abort handler to THIS render's promise directly: on the queued
-		// this.ready chain it would not run until an earlier parked render settled, leaving
-		// an overlapping rejection unhandled in the meantime (real errors are rethrown)
 		const settled = ready.catch(e => {
 			if (!(e instanceof NavigationBlocked)) throw e;
 		});
-		// two-arg then so a prior render's failure can't leave the public ready chain stuck rejected
 		this.ready = this.ready.then(() => settled, () => settled);
 		return ready;
 	}

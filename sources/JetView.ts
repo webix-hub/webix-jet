@@ -29,8 +29,7 @@ export class JetView extends JetBase{
 		const jetview = this.app.createView(ui);
 		this._children.push(jetview);
 
-		// fire-and-forget render: swallow a benign navigation abort so it can't surface
-		// as an unhandled rejection (real errors still throw)
+		// so it can't surface as an unhandled rejection (real errors still throw)
 		jetview.render(container, this._segment, this).catch(e => {
 			if (!(e instanceof NavigationBlocked)) throw e;
 		});
@@ -176,8 +175,7 @@ export class JetView extends JetBase{
 		root = root || document.body;
 		const _container = (typeof root === "string") ? this.webix.toNode(root) : root;
 
-		// a string container id that does not resolve is a genuine mistake -> surface it
-		// (do not confuse with a destroyed view, where _container and app are nulled together)
+		// a string container id that does not resolve
 		if (!_container){
 			return Promise.reject(new Error("Webix Jet: container not found: " + root));
 		}
@@ -200,7 +198,7 @@ export class JetView extends JetBase{
 	}
 
 	protected _render_final(config:any, url:IRoute):Promise<any>{
-		// view or app already gone: stop, so a late render does not mount dead UI
+		// view or app already gone
 		if (!this.app || this.app.isDestroyed() || !this._container){
 			return Promise.resolve(this.getRoot());
 		}
