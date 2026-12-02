@@ -24,6 +24,7 @@ export class JetAppBase extends JetBase implements IJetView {
 	private $router: IJetRouter;
 	private _services: { [name: string]: any };
 	private _subSegment: IRoute;
+	private _destroyed: boolean;
 
 	constructor(config?: any) {
 		const webix = (config || {}).webix || (window as any).webix;
@@ -59,8 +60,13 @@ export class JetAppBase extends JetBase implements IJetView {
 		this._services[name] = handler;
 	}
 	destructor(){
+		if (this._destroyed) return;
+		this._destroyed = true;
 		this.getSubView().destructor();
 		super.destructor();
+	}
+	isDestroyed(){
+		return !!this._destroyed;
 	}
 	// copy object and collect extra handlers
 	copyConfig(obj: any, target: any, config: IViewConfig) {
@@ -147,7 +153,10 @@ export class JetAppBase extends JetBase implements IJetView {
 		}
 
 		return this.getSubView().refresh().then(view => {
-			this.callEvent("app:route", [this.getUrl()]);
+			// skip the route echo if the app was destroyed while the refresh was in flight
+			if (this._container){
+				this.callEvent("app:route", [this.getUrl()]);
+			}
 			return view;
 		});
 	}
@@ -325,9 +334,15 @@ export class JetAppBase extends JetBase implements IJetView {
 		url?: IRoute | string,
 		config?:any): Promise<IBaseView> {
 
-		this._container = (typeof root === "string") ?
+		const box = (typeof root === "string") ?
 			this.webix.toNode(root):
 			(root || document.body);
+
+		// reject a bad container id before any setup runs
+		if (!box){
+			return Promise.reject(new Error("Webix Jet: container not found: " + root));
+		}
+		this._container = box;
 
 		const firstInit = !this.$router;
 		let path:string = null;
@@ -362,12 +377,18 @@ export class JetAppBase extends JetBase implements IJetView {
 			.then(() => this.createFromURL(segment.current()))
 			.then(view => view.render(root, segment))
 			.then(base => {
-				this.$router.set(segment.route.path, { silent:true });
-				this.callEvent("app:route", [this.getUrl()]);
+				// app may have been destroyed mid-render: skip it
+				if (this._container){
+					this.$router.set(segment.route.path, { silent:true });
+					this.callEvent("app:route", [this.getUrl()]);
+				}
 				return base;
 			});
 
-		this.ready = this.ready.then(() => ready);
+		const settled = ready.catch(e => {
+			if (!(e instanceof NavigationBlocked)) throw e;
+		});
+		this.ready = this.ready.then(() => settled, () => settled);
 		return ready;
 	}
 

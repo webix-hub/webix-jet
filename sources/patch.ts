@@ -90,6 +90,11 @@ export default function patch(w: any){
 				this.callEvent("onInit", [this.$app]);
 				this.$app.render({ id });
 			});
+		},
+		// destroy the inner app first: its views destroy their own UI
+		destructor(){
+			if (this.$app) this.$app.destructor();
+			(w.ui as any).proxy.prototype.destructor.call(this);
 		}
 	}, (w.ui as any).proxy, w.EventSystem);
 }
