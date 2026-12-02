@@ -45,7 +45,7 @@
       <script src="./destroy_mid_render.js"></script>
 
       <script>
-        mocha.run()
+        mocha.run(function(failures){ window.__mochaDone = failures; })
       </script>
     </body>
   </html>

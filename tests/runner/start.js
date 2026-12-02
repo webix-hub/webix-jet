@@ -1,65 +1,47 @@
-const puppeteer = require("./puppeteer");
-
 const path = require("path");
-const chalk = require("chalk");
+const { pathToFileURL } = require("url");
+const { styleText } = require("util");
+const { chromium } = require("playwright");
 
-async function runner(cmd){
-    cmd = cmd || {};
+const visible = process.argv.includes("--visible");
 
-    // start browser and dev. server
-    const globalPuppeteer = await puppeteer();
-    const config = {
-        devtools: true,
-        headless: false,
-        slowMo: 250
-    }
+async function runner() {
+	const browser = await chromium.launch(
+		visible ? { headless: false, devtools: true, slowMo: 250 } : {}
+	);
 
-    const browser = await globalPuppeteer.launch(cmd.visible ? config: {});
-
+	let failures = 1;
 	try {
-        const page = await browser.newPage();
-        page.on("pageerror", error);
-        page.on('console', async function(msg){
-            let data = msg.args().map(a => a.jsonValue());
-            data = await Promise.all(data);
+		const page = await browser.newPage();
+		page.on("pageerror", error);
+		page.on("console", async msg => {
+			const data = await Promise.all(msg.args().map(a => a.jsonValue().catch(() => a.toString())));
+			if (!data.length) data.push(msg.text());
 
-            switch(msg.type()){
-                case "error":
-                    data[0] = chalk.red(data[0]);
-                    break;
-                case "warning":
-                    data[0] = chalk.yellow(data[0]);
-                    break;
-                default:
-                    if (data[0].toString().indexOf("✓") !== -1)
-                        data[0] = chalk.green(data[0]);
-                    break;
-            }
-            console.log.apply(console, data);
-        });
+			const first = String(data[0]);
+			if (msg.type() === "error") data[0] = styleText("red", first);
+			else if (msg.type() === "warning") data[0] = styleText("yellow", first);
+			else if (first.includes("✓")) data[0] = styleText("green", first);
 
+			console.log(...data);
+		});
 
-        const fullpath = path.resolve(__dirname+"/../index.html");
-        await page.goto("file://"+fullpath, { waitUntil: 'networkidle2' });
+		const url = pathToFileURL(path.resolve(__dirname, "../index.html")).href;
+		await page.goto(url);
+		// index.html sets window.__mochaDone to the failure count when mocha finishes
+		await page.waitForFunction(() => window.__mochaDone !== undefined, null, { timeout: 120000 });
+		failures = await page.evaluate(() => window.__mochaDone);
+	} catch (e) {
+		error(e);
+	} finally {
+		await browser.close();
+	}
 
-    } catch(e){
-        error(e);
-    }
-
-	await browser.close();
+	process.exitCode = failures ? 1 : 0;
 }
 
-function error(err){  	
-    if (err.toString() === "NavigationBlocked") return;
-
-    console.log(chalk.red("Page error: " + err.toString())); 
-    console.log(err.code, err.message);
-}
-
-function timeout(time){
-	return new Promise(resolve => setTimeout(resolve, time));
+function error(err) {
+	console.log(styleText("red", "Page error: " + err.toString()));
 }
 
 runner();
-
-module.exports = runner;

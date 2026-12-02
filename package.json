@@ -1,6 +1,6 @@
 {
   "name": "webix-jet",
-  "version": "2.2.0-beta3",
+  "version": "2.3.0",
   "description": "Webix Jet micro-framework",
   "main": "dist/es5/jet.js",
   "module": "dist/es6/jet.js",
@@ -11,7 +11,7 @@
     "dist": "rm -rf ./dist && rollup -c rollup.es6.js && rollup -c rollup.es5.js",
     "watch": "rollup -c rollup.es6.js -w",
     "watch-es5": "rollup -c rollup.es5.js -w",
-    "watch-test": "watch --wait 2 'yarn test' ./dist/libs ./tests"
+    "watch-test": "watch --wait 2 'pnpm test' ./dist/libs ./tests"
   },
   "repository": {
     "type": "git",
@@ -31,10 +31,12 @@
   "devDependencies": {
     "chai": "^4.2.0",
     "mocha": "^6.0.0",
+    "playwright": "1.60.0",
     "rollup": "^1.2.2",
     "rollup-plugin-commonjs": "^9.2.0",
     "rollup-plugin-node-resolve": "^4.0.0",
     "rollup-plugin-typescript2": "^0.19.2",
+    "tslib": "^1.14.1",
     "tslint": "^5.12.1",
     "typescript": "^3.3.3",
     "watch": "^1.0.2",
